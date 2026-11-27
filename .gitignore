@@ -15,7 +15,7 @@ suivi/
 figures/
 *.docx
 *.pdf
-!Group_XX_DS_Project/report/*.pdf
+!project/report/*.pdf
 *.zip
 
 # jupyter / python

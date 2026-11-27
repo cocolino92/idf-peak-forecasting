@@ -13,7 +13,7 @@ data/
   jours_feries_metropole.csv    public holidays
   fr-en-calendrier-scolaire.csv school holidays (official, from 2017-18)
   vacances-scolaires-data.csv   school holidays before 2017 (community file)
-Group_XX_DS_Project/
+project/
   notebooks/                    our notebooks, run them in order
   report/                       results and final report
   ai_governance/                CONTRIBUTIONS.md, PROMPT_LOG.md, AI_AUDIT.md
@@ -38,6 +38,6 @@ The raw files are too big for GitHub (about 2.6 GB), so they are not in the repo
 ```
 pip install -r requirements.txt
 ```
-Then open the notebooks from `Group_XX_DS_Project/notebooks/` (the paths are relative, `../../data`).
+Then open the notebooks from `project/notebooks/` (the paths are relative, `../../data`).
 
 Split: train 2013-2022, validation 2023-2024, test 2025-01 to 2026-08. The test period is kept for the final evaluation only.
