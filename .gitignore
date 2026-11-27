@@ -1,0 +1,24 @@
+# raw data (too big for GitHub, see README for the download links)
+data/*.csv
+data/*.gz
+data/*.zip
+data/_parts/
+data/eda_figures/
+data/step1.ipynb
+# small calendar files are kept
+!data/jours_feries_metropole.csv
+!data/fr-en-calendrier-scolaire.csv
+!data/vacances-scolaires-data.csv
+
+# personal working files
+suivi/
+figures/
+*.docx
+*.pdf
+!Group_XX_DS_Project/report/*.pdf
+*.zip
+
+# jupyter / python
+.ipynb_checkpoints/
+__pycache__/
+.venv/

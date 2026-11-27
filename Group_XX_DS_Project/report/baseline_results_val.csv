@@ -1,0 +1,23 @@
+task,model,metric,value
+regression,Seasonal naive D-7,MAE,667.6744186046511
+regression,Linear regression,MAE,788.4347784636191
+regression,Persistence D-1 (reference),MAE,420.22571819425445
+regression,Seasonal naive D-7,RMSE,941.4782465068913
+regression,Linear regression,RMSE,898.9539011227406
+regression,Persistence D-1 (reference),RMSE,559.2657965495033
+regression,Seasonal naive D-7,MAPE_%,7.469659259031762
+regression,Linear regression,MAPE_%,9.37600747540317
+regression,Persistence D-1 (reference),MAPE_%,5.0324863713105055
+regression,Seasonal naive D-7,Bias,-14.147742818057456
+regression,Linear regression,Bias,767.4543766983649
+regression,Persistence D-1 (reference),Bias,-4.540355677154583
+classification,Majority class (always 0),accuracy,0.9753761969904241
+classification,Logistic regression (balanced),accuracy,0.9028727770177839
+classification,Majority class (always 0),precision,0.0
+classification,Logistic regression (balanced),precision,0.20224719101123595
+classification,Majority class (always 0),recall,0.0
+classification,Logistic regression (balanced),recall,1.0
+classification,Majority class (always 0),F1,0.0
+classification,Logistic regression (balanced),F1,0.3364485981308411
+classification,Majority class (always 0),PR_AUC,0.024623803009575923
+classification,Logistic regression (balanced),PR_AUC,0.8731717893618136
