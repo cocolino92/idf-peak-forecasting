@@ -1,0 +1,13 @@
+model,features,cv_mae,best_params
+SVR (RBF),with lags,196.56194032463813,"{'C': 10, 'epsilon': 0.01, 'gamma': 0.01}"
+Lasso,with lags,232.8578405384735,{'alpha': 1}
+Ridge,with lags,235.2250079110957,{'alpha': 1}
+Random forest,with lags,249.7027896760022,"{'max_depth': None, 'max_features': 1.0, 'min_samples_leaf': 1}"
+Decision tree,with lags,360.03552901336263,"{'max_depth': None, 'min_samples_leaf': 5}"
+KNN,with lags,406.9485220826644,"{'n_neighbors': 10, 'weights': 'distance'}"
+SVR (RBF),without lags,414.93647645340604,"{'C': 10, 'epsilon': 0.1, 'gamma': 0.01}"
+Lasso,without lags,451.8309019818551,{'alpha': 1}
+Ridge,without lags,453.5060795872745,{'alpha': 1}
+Random forest,without lags,474.38163426688635,"{'max_depth': None, 'max_features': 1.0, 'min_samples_leaf': 1}"
+KNN,without lags,511.5186602590135,"{'n_neighbors': 10, 'weights': 'distance'}"
+Decision tree,without lags,580.3092806833822,"{'max_depth': 8, 'min_samples_leaf': 5}"
