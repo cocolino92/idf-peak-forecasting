@@ -22,3 +22,9 @@ figures/
 .ipynb_checkpoints/
 __pycache__/
 .venv/
+
+# drafts run by Colin before teammates upload
+brouillons/
+# outputs written by the vague 05 notebook (contain test predictions)
+models/
+reports/
