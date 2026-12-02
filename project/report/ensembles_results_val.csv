@@ -1,0 +1,8 @@
+model,cv_mae_train,val_mae,val_rmse,val_bias
+Persistence D-7 (baseline),711.5,667.7,941.5,-14.1
+Persistence D-1,484.0,420.2,559.3,-4.5
+Random forest,249.2,251.5,335.0,140.2
+Voting,195.0,241.0,309.6,189.6
+Bagging,249.6,251.1,334.8,139.7
+Stacking,193.7,246.2,318.1,194.3
+MLP,219.9,265.0,335.0,207.3

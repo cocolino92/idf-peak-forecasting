@@ -1,0 +1,5 @@
+approach,set,precision,recall,f1,TP,FP,FN,TN
+(a) Stacking > threshold,CV train,0.834,0.978,0.9,262,52,6,2715
+(b) RF classifier balanced,CV train,0.859,0.907,0.882,243,40,25,2727
+(a) Stacking > threshold,validation,0.72,1.0,0.837,18,7,0,706
+(b) RF classifier balanced,validation,0.762,0.889,0.821,16,5,2,708
