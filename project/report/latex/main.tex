@@ -1,0 +1,352 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small}
+\setlength{\parskip}{4pt}
+
+\title{Forecasting the next-day peak electricity demand\\ in Île-de-France from weather and calendar data}
+\author{Colin BERNARD, Théo BOUCHON, Arthur JOSSET, Loan PARISOT\\[4pt]
+\small ESILV A4, Major Sustainable Energy and Cities\\
+\small Machine Learning course (Nédra Mellouli), December 2026}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We predict, one day ahead, the daily peak of electricity consumption of Île-de-France (the highest half-hourly value of the day, in MW) from the weather, the calendar and the peaks of the previous days. We built a daily dataset for 2013 to 2026 from RTE, Météo-France and holiday calendars, kept 2025-01 to 2026-08 as a test set used only once, and compared simple baselines, six models of the course, three ensembles and a small neural network. Our final model is a stacking of an SVR, a Ridge regression and a random forest. On the test set it has a MAE of 191.7 MW against 685.3 MW for the ``same day last week'' baseline, which is 72\% less error (95\% block bootstrap interval of the difference: $[-597.6, -396.9]$ MW). Used with a threshold, it finds the 16 high demand days of the test period but also gives 13 false alarms. The model still predicts too high in winter, mostly because consumption dropped after 2022.
+\end{abstract}
+
+\section{Business scope}
+
+Electricity cannot really be stored at large scale, so RTE, the French transmission system operator, has to match production and consumption at every moment. In France a lot of homes are heated with electricity, so the demand depends strongly on temperature and goes up quickly during cold days. The daily peak, which in winter usually happens around 7 to 8 pm, is the moment where the grid is under the most stress. These peaks are often covered by the most expensive and most carbon-intensive plants, and during winter 2022-2023 RTE even used its Ecowatt signal to ask people to reduce their consumption on critical days.
+
+This is linked to our major (sustainable energy and cities). Knowing the day before that tomorrow will be a high demand day is useful for the grid operator and for suppliers, but also for cities and building managers who can shift some uses (heating set points, electric vehicle charging, public lighting). We chose Île-de-France because it is a very dense urban region and because the data is public and complete for more than 13 years.
+
+Our question was: \emph{how well can weather and calendar data predict the next-day peak demand of Île-de-France, and can the same model warn about high demand days?} At the start of the project we fixed two objectives: beat the naive ``same day last week'' forecast on the test set with a confidence interval, and detect high demand days with a recall of at least 0.8 without raising an alert every winter day.
+
+\section{Problem formalisation and methods}
+
+\subsection{Two tasks}
+
+\textbf{Regression.} One row per day $D$. The target $y_D$ is the maximum of the 48 half-hourly consumption values of day $D$ (local time), in MW. The features are the weather of day $D$, the calendar of day $D$, and the peaks of day $D-1$ and $D-7$. We never use the consumption of day $D$ itself or any other RTE column measured on day $D$.
+
+\textbf{Classification.} A day is a \emph{high demand day} if $y_D$ is above the 90th percentile of the training years, which is 12,430.6 MW. By construction about 10\% of the training days are positive (365 out of 3,645). We compared two ways to detect them: (a) the regression model with a threshold on the predicted peak, and (b) a classifier trained directly on the label.
+
+\subsection{Metrics}
+
+With the error defined as $e_D = \hat y_D - y_D$ (positive when the model predicts too high), we use
+\[
+\text{MAE} = \frac{1}{n}\sum_D |e_D|, \qquad
+\text{RMSE} = \sqrt{\frac{1}{n}\sum_D e_D^2}, \qquad
+\text{bias} = \frac{1}{n}\sum_D e_D .
+\]
+MAE is our main metric because it is in MW and easy to explain. RMSE gives more weight to big misses, and the bias tells us if the model is systematically too high or too low. For the high demand days we use precision, recall and F1 of the positive class, and never accuracy alone: always predicting ``normal'' gives 97.5\% accuracy on validation with a recall of 0. Missing a peak is worse than a false alarm, so recall is our priority.
+
+\subsection{Algorithms}
+
+\textbf{Baselines.} The official baseline is the seasonal naive forecast $\hat y_D = y_{D-7}$ (same weekday last week). We also use a linear regression on the weather and calendar features (no lags), and, as a reference only, the persistence $\hat y_D = y_{D-1}$. For the classification the baselines are the majority class and a logistic regression with \texttt{class\_weight="balanced"}.
+
+\textbf{Models of the course.} Ridge and Lasso (linear, with an L2 or L1 penalty), KNN, decision tree, random forest and SVR with an RBF kernel. Linear models are easy to read but cannot follow the non-linear link between temperature and demand by themselves (we help them with the heating degree days). Trees and random forests handle non-linearities and interactions but cannot predict outside the range of values seen in training. KNN suffers when there are many features of different importance. The SVR with an RBF kernel can fit smooth non-linear functions but needs scaled inputs and a careful choice of $C$, $\gamma$ and $\varepsilon$.
+
+\textbf{Ensembles.} A voting regressor (mean of SVR, Ridge and random forest), bagging of decision trees, and a stacking regressor. In the stacking the three base models make out-of-fold predictions and a Ridge regression (the meta model) learns how to combine them:
+\[
+\hat y_D = w_0 + w_1\,\hat y^{\text{SVR}}_D + w_2\,\hat y^{\text{Ridge}}_D + w_3\,\hat y^{\text{RF}}_D .
+\]
+
+\textbf{Model outside the course.} A multilayer perceptron (MLP). Each neuron computes a weighted sum of its inputs followed by a non-linear activation (ReLU), and the weights are learned by backpropagation with an L2 penalty. We chose it because neural networks are widely used for short-term load forecasting. Hippert et al.~\cite{hippert2001} review this literature and find the approach promising, but warn that many networks in the studies were too big for the amount of data and probably overfitted. This is why we only tried small networks with a penalty, evaluated with time series cross-validation.
+
+\subsection{Limitations of the approach}
+
+We use the \emph{observed} weather of day $D$ as if it was the forecast, so our errors are a bit optimistic compared to a real day-ahead setting. We also assume that the peak of $D-1$ is known when we make the forecast, which is true only if the forecast is made after the evening peak. Finally all our models give one value per day, without a prediction interval.
+
+\section{Methodology}
+
+\subsection{Data description}
+
+We used three public sources (Licence Ouverte):
+\begin{itemize}
+\item \textbf{RTE éCO2mix regional data}~\cite{rte}: half-hourly consumption of Île-de-France from 1 January 2013 to 31 August 2026, so 4,991 days. The data is ``definitive'' until 2025 and only ``consolidated'' for 2026.
+\item \textbf{Météo-France hourly data}~\cite{meteo}: one station per department, the same for the whole period: Paris-Montsouris (75), Melun (77), Versailles-INRAE (78), Brétigny (91), Paris-Longchamp (92), Le Bourget (93), Saint-Maur (94) and Pontoise-Aéro (95). The 92 and 93 have no complete station of their own, so we used the closest complete station just outside. The regional temperature is the mean of the 8 stations weighted by the population of each department. Humidity, wind, rain, sunshine and radiation come from Paris-Montsouris only.
+\item \textbf{Calendars}~\cite{feries,scolaire}: public holidays, and school holidays of zone C. The official school file only starts in October 2017, so before that date we used a second file. Without it, \texttt{is\_school\_holiday} was 0 for all of 2013-2016.
+\end{itemize}
+
+The final dataset has one row per day with 16 features: \texttt{T\_mean}, \texttt{T\_min}, \texttt{T\_max}, \texttt{HDD} $=\max(0, 18 - T_{\text{mean}})$, humidity, wind, rain, sunshine, global radiation, day of week, month, public holiday, school holiday, bridge day, and the two lags \texttt{peak\_lag1} and \texttt{peak\_lag7}.
+
+\subsection{Data exploration}
+
+Figure~\ref{fig:eda} shows the two main patterns of the target on the training years. There is a strong winter effect (about 12,300 MW in January against 6,800 MW in August) and the mean peak goes down over the years, from 10,092 MW in 2013 to 8,809 MW in 2022, with a dip in 2020 (lockdown). So the series is not stationary. Weekends are about 1,000 MW lower than weekdays.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/peak_by_month.png}
+\includegraphics[width=0.49\textwidth]{figures/peak_by_year.png}
+\caption{Mean daily peak by month (left) and by year (right), training years 2013-2022 only.}
+\label{fig:eda}
+\end{figure}
+
+The peak against the regional mean temperature has a ``V'' shape (Figure~\ref{fig:temp}): the lowest peaks are around 18-20 °C, below that the demand goes up quickly when it gets colder (electric heating), and there is a small increase on hot days. On train, \texttt{peak\_lag1} has the highest correlation with the target (0.949), then \texttt{HDD} (0.899) and \texttt{peak\_lag7} (0.888). The four temperature features are very correlated with each other ($|r| > 0.93$).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/peak_vs_temperature.png}
+\caption{Daily peak against the regional mean temperature (train).}
+\label{fig:temp}
+\end{figure}
+
+\subsection{Missing values}
+
+The consumption had very few problems: 2 missing half-hours on the October clock-change nights (never at the peak), duplicated timestamps on the March clock-change nights (never the peak either), and one value at 0 MW in the test period that we set to missing. For the weather, a station-day is only valid with at least 20 hourly values. When a station is missing, the weights of the regional mean are renormalised on the available stations, so every day still has a regional temperature (93 train days have only 6 or 7 stations). A few Montsouris values are still missing on train (38 days at most, for rain). We did not drop these days: they are imputed with the median inside the scikit-learn Pipeline, so the median is learned on the training part only. The first 7 days of 2013 are dropped because \texttt{peak\_lag7} does not exist yet.
+
+\subsection{Outliers}
+
+We found one false spike in train: 10,791 MW on 25/03/2021 at 15:30, about 2,000 MW above the half-hours around it. If we kept it, it would be the peak of that day instead of 9,727 MW. We removed it with a simple rule: a half-hour that is more than 1,500 MW away from \emph{both} its previous and its next value is set to missing. Because both neighbours are needed, a real fast ramp in the morning or evening is not removed. Cold spells are real extreme values, so we kept them.
+
+\subsection{Imbalanced data}
+
+10\% of the training days are high demand days, but only 18 of the 731 validation days (2.5\%) and 16 of the 608 test days (2.6\%), because the consumption went down. We did not use any resampling (no SMOTE). We used \texttt{class\_weight="balanced"} for the classifiers, kept the default 0.5 threshold, and only looked at precision, recall and F1 of the positive class.
+
+\subsection{Data splitting}
+
+Because this is a time series, we never shuffled the days:
+\begin{itemize}
+\item \textbf{train}: 2013-01-08 to 2022-12-31 (3,645 days);
+\item \textbf{validation}: 2023-01-01 to 2024-12-31 (731 days);
+\item \textbf{test}: 2025-01-01 to 2026-08-31 (608 days).
+\end{itemize}
+All the choices (features, hyperparameters, model) were made with a \texttt{TimeSeriesSplit} with 5 folds on train, where each fold only predicts days after the ones it was trained on. The validation set was only used to check the chosen models, and the test set was used once, at the very end, after refitting the final model on train + validation. Every step that learns something from the data (imputer, scaler, one-hot encoder, the 90th percentile threshold, the cold-day threshold) is fitted on train only.
+
+\subsection{Feature selection}
+
+On train, we compared RFE with a linear regression for $k$ from 5 to 25 columns (after one-hot encoding there are 31 columns with the lags), and LassoCV. Figure~\ref{fig:rfe} shows that the CV MAE stops improving after about 20 columns. The best RFE subset (20 columns, CV MAE 234.9 MW) is not better than all the features (235.2 MW), and on validation it is even slightly worse (283.8 against 281.6 MW). LassoCV keeps 28 of the 31 columns. So we kept the 16 features. Two other checks: an HDD base of 15-16 °C is a bit better than 18 °C (CV MAE 444 against 454 MW for a linear model without lags), and the Paris-Montsouris temperature alone is slightly better than our regional mean on train (441.6 against 454.2 MW). The gains are small and we kept the regional mean and the 18 °C base, which was our plan in the specification.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/rfe_cv_mae.png}
+\caption{CV MAE on train of RFE with a linear regression, as a function of the number of columns kept.}
+\label{fig:rfe}
+\end{figure}
+
+\subsection{Implementation and hyperparameters}
+
+All models are scikit-learn~\cite{sklearn} Pipelines: median imputation and standard scaling for numeric columns, one-hot encoding for day of week and month. For the SVR and the MLP the target is also standardised (\texttt{TransformedTargetRegressor}). Hyperparameters were tuned with \texttt{GridSearchCV} and \texttt{TimeSeriesSplit(5)} on train only, with the MAE as score. Table~\ref{tab:params} gives the selected values for the models with lags.
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lll r}
+\toprule
+Model & Grid & Selected & CV MAE (MW) \\
+\midrule
+SVR (RBF) & $C\in\{1,10,100\}$, $\gamma\in\{\text{scale},0.01,0.1\}$, $\varepsilon\in\{0.01,0.1\}$ & $C=10$, $\gamma=0.01$, $\varepsilon=0.01$ & 196.6 \\
+Lasso & $\alpha\in\{0.1,1,10,100\}$ & $\alpha=1$ & 232.9 \\
+Ridge & $\alpha\in\{0.1,1,10,100\}$ & $\alpha=1$ & 235.2 \\
+Random forest & depth, min leaf, max features (300 trees) & no max depth, leaf 1, all features & 249.7 \\
+Decision tree & depth, min leaf & no max depth, leaf 5 & 360.0 \\
+KNN & $k\in\{5,10,20,50\}$, weights & $k=10$, distance & 406.9 \\
+\bottomrule
+\end{tabular}}
+\caption{Hyperparameters chosen by GridSearchCV with TimeSeriesSplit(5) on train (models with lags).}
+\label{tab:params}
+\end{table}
+
+For the ensembles we reused these values. Bagging was tuned on the number of trees and \texttt{max\_samples} (best: 300 trees, full samples). The MLP was tuned on the architecture and $\alpha$ (best: two hidden layers of 50 neurons, $\alpha = 0.01$). The stacking uses \texttt{KFold(5)} without shuffle inside, because \texttt{StackingRegressor} does not accept \texttt{TimeSeriesSplit}. All random states are fixed to 42 and the versions of the libraries are pinned in \texttt{requirements.txt}.
+
+\section{Results}
+
+\subsection{Baselines}
+
+Table~\ref{tab:baselines} gives the baselines on validation. The linear regression is better than D-7 on train (415 against 704 MW) but worse on validation (788.4 MW), with a bias of +767 MW: it learned the consumption level of 2013-2022, which is higher than 2023-2024, and has no way to see this drift. D-1 (420.2 MW) is a much harder reference than D-7. For the classification, the balanced logistic regression finds the 18 high demand days but with 71 false alarms (precision 0.20, F1 0.34).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Baseline (validation 2023-2024) & MAE & RMSE & MAPE (\%) & bias \\
+\midrule
+Seasonal naive D-7 & 667.7 & 941.5 & 7.5 & $-14.1$ \\
+Linear regression (no lags) & 788.4 & 899.0 & 9.4 & $+767.5$ \\
+Persistence D-1 (reference) & 420.2 & 559.3 & 5.0 & $-4.5$ \\
+\bottomrule
+\end{tabular}
+\caption{Regression baselines on validation (MW).}
+\label{tab:baselines}
+\end{table}
+
+\subsection{Models and ensembles}
+
+With the lags, every model except KNN beats both persistence forecasts on validation (Figure~\ref{fig:valmae}). Without the lags no model beats D-7: they are all between 777 and 813 MW with a bias of about +760 MW, like the linear baseline. So the lags are what lets the models follow the new consumption level.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/val_mae_models.png}
+\caption{Validation MAE of the tuned models (blue) and of the baselines (gray).}
+\label{fig:valmae}
+\end{figure}
+
+Table~\ref{tab:ensembles} compares the ensembles. We chose the stacking because it has the lowest CV MAE on train (193.7 MW). The voting is a bit better on validation (241.0 against 246.2 MW), but we decided before to select with the CV and to use the validation only to check, so we kept the stacking. The MLP (219.9 MW in CV) beats the random forest in CV but not the SVR or the ensembles, so on our data it did not bring more than the models of the course.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & CV MAE (train) & Val. MAE & Val. RMSE & Val. bias \\
+\midrule
+Persistence D-7 (baseline) & 711.5 & 667.7 & 941.5 & $-14.1$ \\
+Persistence D-1 & 484.0 & 420.2 & 559.3 & $-4.5$ \\
+Random forest & 249.2 & 251.5 & 335.0 & $+140.2$ \\
+Bagging & 249.6 & 251.1 & 334.8 & $+139.7$ \\
+MLP & 219.9 & 265.0 & 335.0 & $+207.3$ \\
+Voting & 195.0 & 241.0 & 309.6 & $+189.6$ \\
+\textbf{Stacking} & \textbf{193.7} & 246.2 & 318.1 & $+194.3$ \\
+\bottomrule
+\end{tabular}
+\caption{Ensembles and MLP: CV on train and validation (MW).}
+\label{tab:ensembles}
+\end{table}
+
+\subsection{Overfitting, underfitting and drift}
+
+The CV MAE of the stacking is 193.7 MW and its validation MAE 246.2 MW. We do not think this gap is classic overfitting: on validation the stacking is too high on average by +194 MW, so most of its error goes in the same direction, which is what a change of level gives and not random noise. All the models are too high on 2023-2024 because the consumption dropped after the energy crisis of 2022 (sobriety plan, higher prices), and the heating part dropped the most. The models without lags underfit this change completely (bias around +760 MW). On the other side, the averaging of the voting and stacking made the CV more stable (standard deviation across folds of 28.7 MW for the voting against 40.0 MW for the SVR alone).
+
+\subsection{High demand days}
+
+Table~\ref{tab:highdemand} compares the two approaches on validation, with no threshold tuning. The stacking with the 12,430.6 MW threshold finds all 18 high demand days with 7 false alarms. The balanced random forest classifier makes fewer false alarms (5) but misses 2 days. We prefer (a) because missing a peak is worse for an operator, but with only 18 positive days one or two days change the F1 a lot, so the difference is not really significant.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrrrrr}
+\toprule
+Approach & Set & Precision & Recall & F1 & TP & FP \\
+\midrule
+(a) Stacking $>$ threshold & CV train & 0.834 & 0.978 & 0.900 & 262 & 52 \\
+(b) RF classifier balanced & CV train & 0.859 & 0.907 & 0.882 & 243 & 40 \\
+(a) Stacking $>$ threshold & validation & 0.720 & 1.000 & 0.837 & 18 & 7 \\
+(b) RF classifier balanced & validation & 0.762 & 0.889 & 0.821 & 16 & 5 \\
+\bottomrule
+\end{tabular}
+\caption{Detection of high demand days (threshold = 90th percentile of train).}
+\label{tab:highdemand}
+\end{table}
+
+\subsection{Error analysis on validation}
+
+Before touching the test set we analysed the errors of the stacking on validation. The gain over D-7 is $-421.4$ MW. To get a confidence interval we used a paired bootstrap (1,000 resamples, same days for both forecasts). Resampling single days gives $[-468.1, -371.9]$ MW, but consecutive days have similar errors (cold spells, holidays), so we also resampled blocks of 7 consecutive days: $[-502.6, -347.6]$ MW. This interval is about 1.6 times wider and we think it is the honest one. In both cases it is far from 0.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/errors_by_month_val.png}
+\caption{MAE and bias of the stacking and of D-7 by month, validation 2023-2024.}
+\label{fig:month}
+\end{figure}
+
+The errors are much bigger in winter (Figure~\ref{fig:month}): 432 MW in January against about 150 MW from June to September. The model has a larger error during the Christmas period (421.9 MW, from 20 December to 5 January, against 237.7 for the rest), on cold days (370.7 MW when \texttt{T\_mean} is below 4.2 °C, the 10th percentile of train) and on the 18 high demand days (407.9 MW). In all these groups the bias is positive. The 10 worst days are all over-predictions (+855 to +1,056 MW), mostly normal winter weekdays plus Christmas day 2023 and 23 December 2024. On public holidays the stacking is much better than D-7 (272.2 against 1,046.9 MW) thanks to the holiday flag. The 30-day rolling mean of the error stays positive during the whole validation period (Figure~\ref{fig:rolling}), from about +17 MW in September 2023 to +522 MW in early February 2023.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/rolling_bias_val.png}
+\caption{30-day rolling mean of the error (prediction $-$ actual) on validation.}
+\label{fig:rolling}
+\end{figure}
+
+\subsection{Final evaluation on the test set}
+
+The final model was written down before we ran it: the stacking of SVR, Ridge and random forest with the hyperparameters above, refitted on train + validation (2013-01-08 to 2024-12-31, 4,376 days). The meta model gives most of the weight to the SVR (0.768), then the random forest (0.172) and almost none to the Ridge (0.062). We ran it once on the 608 test days. The results are in Table~\ref{tab:test} and Figure~\ref{fig:test}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrl}
+\toprule
+Test 2025-01 to 2026-08 & MAE & RMSE & bias & 95\% CI of the MAE \\
+\midrule
+\textbf{Stacking} & \textbf{191.7} & \textbf{252.4} & $+67.5$ & $[174.8,\ 207.7]$ \\
+Persistence D-7 (baseline) & 685.3 & 972.9 & $+38.9$ & $[578.9,\ 795.9]$ \\
+Persistence D-1 (reference) & 443.8 & 588.3 & $+6.7$ & \\
+\midrule
+Difference stacking $-$ D-7 & $-493.6$ & & & $[-597.6,\ -396.9]$ \\
+\bottomrule
+\end{tabular}
+\caption{Final results on the test set (MW). Intervals from a paired block bootstrap (blocks of 7 days, 1,000 resamples).}
+\label{tab:test}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/test_predictions.png}
+\caption{Actual peak, stacking and D-7 over the test period.}
+\label{fig:test}
+\end{figure}
+
+The stacking reduces the MAE by 72\% compared to D-7, and the interval of the difference stays far from 0. The test MAE (191.7 MW) is even lower than on validation (246.2 MW), and the bias dropped from +194 to +67.5 MW. We think the main reason is that the final model was trained with 2023-2024 too, so it has seen the lower level of consumption after 2022. Winter is still the hardest: January and February 2025 have a MAE above 300 MW with a bias of about +255 and +304 MW, while from spring to autumn the MAE is mostly between 95 and 210 MW with a bias close to 0. The stacking is better than D-7 in all 20 months.
+
+For the high demand days, the 16 positive days of the test are all detected (recall 1.0, so our objective of 0.8 is reached), but with 13 false alarms (precision 0.552, F1 0.711). With 29 alerts for 16 real peaks, an operator would still need a second check.
+
+\section{Discussion and conclusion}
+
+\textbf{What worked.} With weather, calendar and the two lags, a stacking of models seen in class predicts the next-day peak of Île-de-France with an error of about 190 MW, around 2\% of the average daily peak of the training years (9,348 MW), and divides the error of the naive forecast by more than three. The block bootstrap shows that this gain is not due to chance. The calendar flags fix the biggest weakness of D-7 (public holidays), and the lags let the model follow the level of consumption.
+
+\textbf{Where the model fails.} The main failure is a positive bias in winter: the model expects more heating demand than what really happens since 2023, especially on cold days, around Christmas and on high demand days. It is a drift problem more than a lack of model capacity: the more complex models (MLP, ensembles) have the same bias, and adding the 2023-2024 data to the training probably explains why the bias is much smaller on the test set. The same bias explains the false alarms: the model is safe (it never missed a high demand day) but too often on the high side.
+
+\textbf{Limitations.}
+\begin{itemize}
+\item We used observed weather instead of weather forecasts, so a real day-ahead system would have larger errors, mostly on days where the temperature forecast is wrong.
+\item \texttt{peak\_lag1} supposes that the evening peak of $D-1$ is known. If the forecast must be sent earlier, the error would be closer to our models without lags (around 780 MW on validation).
+\item Some groups are very small (4 bridge days, 16 to 18 high demand days per period), so their numbers can change a lot with a few days.
+\item The stacking uses a \texttt{KFold} without shuffle internally, which is not a real time series split. The outer evaluation is still in time order.
+\item In our specification we planned a bootstrap interval for every test metric and the PR-AUC of the classification. In the end we only computed intervals for the MAE, and we did not compute the PR-AUC on test.
+\item Before the final evaluation, some first versions of our notebooks (generated by AI, see below) printed statistics on the test period. We did not use these numbers to make any choice: features, hyperparameters, model and threshold were all chosen with CV on train and checked on validation. But we cannot be 100\% sure that seeing them had no influence at all. This is explained in \texttt{AI\_AUDIT.md}.
+\end{itemize}
+
+\textbf{Possible improvements.} Retrain the model regularly with the most recent months to follow the drift, or add a trend feature; use real weather forecasts (for example archived forecasts of Météo-France) as inputs; give a prediction interval (quantile regression) so that an operator has a margin; and add features for the Christmas period, which the current flags do not capture well.
+
+\textbf{Conclusion.} To answer our question: weather and calendar data alone are not enough because of the drift of consumption (no model without lags beats D-7), but together with the peaks of the previous days they give a good next-day forecast (MAE of 191.7 MW on the test set, 72\% better than D-7) and a detection of high demand days that misses none of them, at the cost of some false alarms in winter.
+
+\textbf{Use of AI.} We used Claude to generate the code of the main steps. For each step we wrote a first prompt, ran the code on our data, looked for the errors, and wrote a second prompt to fix them. The prompts are in \texttt{ai\_governance/PROMPT\_LOG.md}, and the errors we found (test set used too early, thresholds tuned on validation, wrong data used for choices, etc.) with their fixes are in \texttt{ai\_governance/AI\_AUDIT.md}. The first versions of the notebooks are kept in \texttt{ai\_governance/first\_versions/}. We also used it to help with a first draft of some parts of this report, which we reread and changed, and every number was checked against our notebooks.
+
+\begin{thebibliography}{9}
+
+\bibitem{hippert2001}
+H.~S. Hippert, C.~E. Pedreira and R.~C. Souza.
+Neural networks for short-term load forecasting: a review and evaluation.
+\emph{IEEE Transactions on Power Systems}, 16(1):44--55, 2001.
+
+\bibitem{sklearn}
+F.~Pedregosa et al.
+Scikit-learn: machine learning in Python.
+\emph{Journal of Machine Learning Research}, 12:2825--2830, 2011.
+
+\bibitem{rte}
+RTE, éCO2mix régionales consolidées et définitives.
+\url{https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/}
+
+\bibitem{meteo}
+Météo-France, Données climatologiques de base horaires.
+\url{https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires}
+
+\bibitem{feries}
+Jours fériés en France.
+\url{https://www.data.gouv.fr/datasets/jours-feries-en-france}
+
+\bibitem{scolaire}
+Le calendrier scolaire.
+\url{https://www.data.gouv.fr/datasets/le-calendrier-scolaire}
+
+\end{thebibliography}
+
+\end{document}

@@ -15,14 +15,20 @@ data/
   vacances-scolaires-data.csv   school holidays before 2017 (community file)
 project/
   notebooks/                    our notebooks, run them in order
-  report/                       results and final report
+  report/                       final report (PDF) and the result tables (CSV) written by the notebooks
   ai_governance/                CONTRIBUTIONS.md, PROMPT_LOG.md, AI_AUDIT.md
+                                and first_versions/ (first AI versions of notebooks 04-07)
 ```
 
 Notebooks:
 - `01_initial_eda.ipynb`: small first EDA from week 1 (train years only)
 - `02_data_cleaning_daily_dataset.ipynb`: cleaning of the consumption and weather data, calendar features, creation of `daily_clean.csv`
 - `03_baselines.ipynb`: analysis of the target and features, train / validation / test split, baselines
+- `04_feature_selection.ipynb`: feature selection (filter, RFE, Lasso), CV on train only
+- `05_models_tuning.ipynb`: 6 models tuned with GridSearchCV and TimeSeriesSplit, compared on validation
+- `06_ensembles_advanced.ipynb`: voting, bagging, stacking, MLP, and high demand days
+- `07_error_analysis.ipynb`: errors of the chosen model on validation, bootstrap confidence intervals
+- `08_final_evaluation.ipynb`: final model refit on train + validation, evaluated once on the test set
 
 ## Data
 
@@ -31,7 +37,7 @@ The raw files are too big for GitHub (about 2.6 GB), so they are not in the repo
 - Météo-France hourly weather, files `H_XX_2010-2019.csv`, `H_XX_previous-2020-2024.csv` and `H_XX_latest-2025-2026.csv` for XX = 75, 77, 78, 91, 92, 93, 94, 95: https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires
 - the holiday files are already in `data/` (sources: https://www.data.gouv.fr/datasets/jours-feries-en-france and https://www.data.gouv.fr/datasets/le-calendrier-scolaire)
 
-`03_baselines.ipynb` only needs `data/processed/daily_clean.csv`, which is in the repo.
+Notebooks 03 to 08 only need `data/processed/daily_clean.csv`, which is in the repo.
 
 ## How to run
 
