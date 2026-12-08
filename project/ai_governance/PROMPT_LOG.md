@@ -13,7 +13,7 @@ First prompt:
 For our ML project we want to predict the daily peak electricity consumption of Île-de-France one day ahead. I have eco2mix-regional-cons-def.csv from RTE (half-hourly, all regions), the Météo-France hourly weather files for the 8 departments of Île-de-France (H_75 to H_95, each in 3 files: 2010-2019, previous-2020-2024, latest-2025-2026), jours_feries_metropole.csv and fr-en-calendrier-scolaire.csv. Can you write a Jupyter notebook that cleans the data and builds a daily dataset (one row per day with the target and the features) ready for modelling? The data files are in ../../data relative to the notebook.
 ```
 
-What was wrong: The code ran but the AI picked the weather stations by itself (Suresnes with 42% of data, Neuilly-sur-Marne with 25%), corrected them with offsets computed on 2021-2026, and the school holidays were empty before 2017. It also created 42 features. See flaw 5 in AI_AUDIT.
+What was wrong: The code ran but the AI picked the weather stations by itself (Suresnes with 42% of data, Neuilly-sur-Marne with 25%), corrected them with offsets computed on 2021-2026, and the school holidays were empty before 2017. It also created 42 features. See flaw 1 in AI_AUDIT.
 
 Second prompt:
 
@@ -44,7 +44,7 @@ First prompt:
 I have a daily dataset of the electricity peak consumption in Ile-de-France (file ../../data/processed/daily_clean.csv). Columns: date, split (train/val/test), peak_mw, T_mean, T_min, T_max, HDD, U_mean, FF_mean, RR_sum, INS_sum, GLO_sum, day_of_week, month, is_holiday, is_school_holiday, is_bridge, peak_lag1, peak_lag7, T_mean_montsouris. Write a Jupyter notebook that does feature selection to find the best features to predict peak_mw.
 ```
 
-What was wrong: The notebook crashed at the mutual information cell because of missing weather values, the selection was made on the validation set, the final subsets were tested on the test set and T_mean_montsouris was used as a feature. See flaw 1.
+What was wrong: The notebook crashed at the mutual information cell because of missing weather values, the selection was made on the validation set, the final subsets were tested on the test set and T_mean_montsouris was used as a feature. See flaw 3.
 
 Second prompt:
 
@@ -90,7 +90,7 @@ First prompt:
 I have a daily dataset of the electricity peak consumption in Ile-de-France (file ../../data/processed/daily_clean.csv). Columns: date, split (train/val/test), peak_mw, T_mean, T_min, T_max, HDD, U_mean, FF_mean, RR_sum, INS_sum, GLO_sum, day_of_week, month, is_holiday, is_school_holiday, is_bridge, peak_lag1, peak_lag7, T_mean_montsouris. We already have baselines (persistence D-7 and a linear regression). Write a Jupyter notebook that trains several machine learning models to predict peak_mw, tunes their hyperparameters and compares them with the baselines.
 ```
 
-What was wrong: The hyperparameters were chosen on the validation set and the same scores were given as results, the models were evaluated on the test set, the baseline was changed to a linear model with lags, 79 rows were dropped and there were models from outside the course. See flaw 2.
+What was wrong: The hyperparameters were chosen on the validation set and the same scores were given as results, the models were evaluated on the test set, the baseline was changed to a linear model with lags, 79 rows were dropped and there were models from outside the course. See flaw 4.
 
 Second prompt:
 
@@ -142,7 +142,7 @@ First prompt:
 I have a daily dataset of the electricity peak consumption in Ile-de-France (file ../../data/processed/daily_clean.csv). Columns: date, split (train/val/test), peak_mw, T_mean, T_min, T_max, HDD, U_mean, FF_mean, RR_sum, INS_sum, GLO_sum, day_of_week, month, is_holiday, is_school_holiday, is_bridge, peak_lag1, peak_lag7, T_mean_montsouris. Write a Jupyter notebook that uses ensemble methods (voting, bagging, stacking) and a more advanced model to predict peak_mw and the high demand days (peak above the 90th percentile).
 ```
 
-What was wrong: The decision thresholds were tuned on the 18 high demand days of the validation set, the "advanced model" was boosting (which is in our course) with no paper, there were 12 new features we did not ask for and everything was also tested on the test set. See flaw 3.
+What was wrong: The decision thresholds were tuned on the 18 high demand days of the validation set, the "advanced model" was boosting (which is in our course) with no paper, there were 12 new features we did not ask for and everything was also tested on the test set. See flaw 5.
 
 Second prompt:
 
@@ -178,7 +178,7 @@ First prompt:
 I have a daily dataset of the electricity peak consumption in Ile-de-France (file ../../data/processed/daily_clean.csv). Columns: date, split (train/val/test), peak_mw, T_mean, T_min, T_max, HDD, U_mean, FF_mean, RR_sum, INS_sum, GLO_sum, day_of_week, month, is_holiday, is_school_holiday, is_bridge, peak_lag1, peak_lag7, T_mean_montsouris. Our best model is a stacking of SVR, Ridge and random forest, and our baseline is the persistence D-7 (peak of the same day last week). Write a Jupyter notebook that analyses the errors of our model, compares it with the baseline with confidence intervals and discusses the limitations.
 ```
 
-What was wrong: Everything was computed on the test set, the stacking had other hyperparameters than ours, the error was actual minus prediction (so the bias had the wrong sign) and it used scipy and statsmodels which are not in our requirements. See flaw 4.
+What was wrong: Everything was computed on the test set, the stacking had other hyperparameters than ours, the error was actual minus prediction (so the bias had the wrong sign) and it used scipy and statsmodels which are not in our requirements. See flaw 6.
 
 Second prompt:
 
